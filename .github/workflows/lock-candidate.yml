@@ -1,0 +1,21 @@
+name: Generate lock candidate
+on:
+  push:
+    branches: ["feature/lock-candidate"]
+permissions:
+  contents: read
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Emit generated public dependency lock and base image digest
+        run: |
+          node -e 'const fs=require("node:fs");const s=fs.readFileSync("package-lock.json");const b=s.toString("base64");for(let i=0;i<b.length;i+=3000)console.log("LOCK_CHUNK_"+String(i/3000).padStart(3,"0")+":"+b.slice(i,i+3000));console.log("LOCK_BYTES:"+s.length)'
+          docker buildx imagetools inspect node:24-bookworm-slim --format '{{json .Manifest.Digest}}'
