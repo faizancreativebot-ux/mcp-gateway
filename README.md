@@ -4,11 +4,11 @@ A local MCP stdio gateway that applies deterministic tool permissions before for
 
 **Default deny. Exact tool allowlists. Optional JSON Schema argument constraints. No LLM authorization decisions.**
 
-## Release 0.1 scope
+## Local stdio mode (0.1 foundation)
 
 One downstream stdio client, one upstream stdio server, exact per principal tool rules, default deny, optional JSON Schema argument constraints, filtered tool discovery, blocked direct calls, and metadata only JSON Lines audit events on stderr.
 
-Not included: HTTP, multiple upstreams, remote identity, resources or prompts, human approval, policy hot reload, prompt injection detection, multi tenant hosting, or a dashboard.
+The local stdio mode does not provide cryptographic client identity or a human approval channel. Review rules fail closed in this mode.
 
 The upstream tool catalog is read once at startup. Restart after changing policy or upstream tools.
 
@@ -71,3 +71,7 @@ This is a tool authorization boundary, not an OS sandbox. Allowed tools still ru
 The gateway only protects traffic routed through it. Direct upstream access bypasses these checks.
 
 See [the threat model](docs/threat-model.md) and [architecture](docs/architecture.md).
+
+## Experimental HTTP control plane (0.2)
+
+See [remote control plane setup](docs/remote-control-plane.md) for Ed25519 identity, remote Streamable HTTP MCP integration, one-time human approvals and the local management dashboard. No paid services are required. This is an unverified development implementation, not a production release.
