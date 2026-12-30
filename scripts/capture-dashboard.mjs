@@ -38,6 +38,8 @@ try{
   pending=client.callTool({name:"write_note",arguments:{text:"Update synthetic research note"}},{timeout:30000}).catch(()=>({isError:true}));
   await page.waitForFunction(()=>document.querySelector("#pending")?.textContent==="1");
   assert.equal(await page.locator("#token").isVisible(),false);
+  await page.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}));
+  await page.waitForFunction(()=>window.scrollY===0);
   await page.screenshot({path:"dashboard-preview.jpg",type:"jpeg",quality:82,fullPage:true,animations:"disabled"});
   console.log("Captured current dashboard with live synthetic gateway state; no secret displayed.");
 }finally{
