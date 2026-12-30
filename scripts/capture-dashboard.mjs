@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { mkdtemp,writeFile,rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join,resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { generateKeyPairSync,randomBytes } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { Client,StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { startService } from "../dist/src/service.js";
+import { issueToken } from "../dist/src/identity.js";
+const {chromium}=await import(pathToFileURL(process.argv[2]).href);
+const dir=await mkdtemp(join(tmpdir(),"gateway-preview-")),policy=join(dir,"policy.json");
+const pair=()=>{const k=generateKeyPairSync("ed25519");return {pub:k.publicKey.export({type:"spki",format:"pem"}).toString(),priv:k.privateKey.export({type:"pkcs8",format:"pem"}).toString()}};
+const a=pair(),b=pair(),admin=randomBytes(32).toString("base64url");
+process.env.MCP_GATEWAY_AUDIT_KEY=randomBytes(32).toString("base64url");
+let svc,browser,client,second,pending;
+try{
+  await writeFile(policy,JSON.stringify({version:1,principals:{researcher:{tools:{read_note:"allow",write_note:{effect:"review",arguments:{type:"object",properties:{text:{type:"string"}},required:["text"],additionalProperties:false}},delete_note:"deny"}},observer:{tools:{read_note:"allow",write_note:"deny",delete_note:"deny"}}}}));
+  svc=await startService({policy,audience:"preview",identities:{researcher:a.pub,observer:b.pub},upstream:{command:process.execPath,args:[resolve("dist/src/demo-upstream.js")]},stateFile:join(dir,"control.json"),auditFile:join(dir,"audit.jsonl"),port:0},admin);
+  const connect=async(name,key)=>{const c=new Client({name,version:"1"});await c.connect(new StreamableHTTPClientTransport(new URL(svc.url+"/mcp"),{requestInit:{headers:{Authorization:"Bearer "+issueToken(key,name,"preview")}}}));return c};
+  client=await connect("researcher",a.priv);second=await connect("observer",b.priv);
+  await client.listTools();await second.listTools();
+  for(let i=0;i<3;i++)await client.callTool({name:"read_note",arguments:{}});
+  await second.callTool({name:"read_note",arguments:{}});
+  await second.callTool({name:"write_note",arguments:{text:"Synthetic blocked request"}});
+  await client.callTool({name:"delete_note",arguments:{}});
+  browser=await chromium.launch({headless:true});
+  const page=await browser.newPage({viewport:{width:1440,height:1000},deviceScaleFactor:1});
+  await page.goto(svc.url);
+  await page.locator("#token").fill(admin);
+  await page.locator("#connect").click();
+  await page.waitForFunction(()=>document.querySelector("#status")?.textContent==="Connected");
+  await page.locator("#sim-principal").fill("researcher");
+  await page.locator("#sim-tool").fill("write_note");
+  await page.locator("#sim-args").fill(JSON.stringify({text:"Update synthetic research note"},null,2));
+  await page.locator("#simulate").click();
+  await page.waitForFunction(()=>document.querySelector("#sim-result")?.textContent?.includes("approval_required"));
+  pending=client.callTool({name:"write_note",arguments:{text:"Update synthetic research note"}},{timeout:30000}).catch(()=>({isError:true}));
+  await page.waitForFunction(()=>document.querySelector("#pending")?.textContent==="1");
+  assert.equal(await page.locator("#token").isVisible(),false);
+  await page.screenshot({path:"dashboard-preview.jpg",type:"jpeg",quality:82,fullPage:true,animations:"disabled"});
+  console.log("Captured current dashboard with live synthetic gateway state; no secret displayed.");
+}finally{
+  await browser?.close();await client?.close().catch(()=>{});await second?.close().catch(()=>{});await svc?.close();await pending;await rm(dir,{recursive:true,force:true});
+}
