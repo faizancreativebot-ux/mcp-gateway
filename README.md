@@ -4,7 +4,7 @@ Give AI agents access. Not authority.
 
 MCP Permission Gateway is a self hosted, deterministic tool authorization layer for the Model Context Protocol. It filters tool discovery, validates arguments, and permits, rejects, or holds individual tool calls for human review. It does not require an LLM or paid cloud service.
 
-**Status: developer preview (v0.3.1). Not a production security boundary.**
+**Status: developer preview (v0.3.2). Not a production security boundary.**
 
 ## Dashboard preview
 
