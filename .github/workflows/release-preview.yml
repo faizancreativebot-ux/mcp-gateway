@@ -21,6 +21,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - run: bash scripts/secret-scan.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 24
@@ -36,6 +38,7 @@ jobs:
           npm pack --ignore-scripts
           npm install --prefix "$RUNNER_TEMP/gateway-test" --ignore-scripts --no-audit --no-fund ./*.tgz
           node scripts/package-smoke.mjs "$RUNNER_TEMP/gateway-test/node_modules/mcp-permission-gateway"
+          node scripts/setup-smoke.mjs "$RUNNER_TEMP/gateway-test/node_modules/mcp-permission-gateway"
           sha256sum ./*.tgz SBOM.cdx.json > SHA256SUMS.txt
       - name: Build and test Docker
         run: |
@@ -59,6 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      attestations: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -75,6 +79,8 @@ jobs:
           version="$(node -p 'require("./package.json").version')"
           tag="v$version"
           (cd release-assets && sha256sum -c SHA256SUMS.txt)
+          gh attestation verify release-assets/*.tgz --repo "$GITHUB_REPOSITORY"
+          gh attestation verify release-assets/SBOM.cdx.json --repo "$GITHUB_REPOSITORY"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release already exists; refusing to replace it."
             exit 0
