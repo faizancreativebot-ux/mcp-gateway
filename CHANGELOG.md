@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 | Operator control preview
+
+- Revisioned policy and identity state, preview, simulation, and cancellation on policy changes.
+- Optional local HMAC chained journal and namespaced multiple upstream routing.
+- Tool definition verification before dispatch.
+- Setup wizard, synthetic demo and refreshable signed client requests.
+- Policy engine benchmark harness and regression tests.
+- No production certification, registry publication, or independent client interoperability claim.
+
 ## 0.2.2 | Security and reproducibility preview
 
 - Commit the generated dependency lock and use npm ci.

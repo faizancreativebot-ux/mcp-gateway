@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadPolicy } from "./policy.js";
+import { Catalog } from "./catalog.js";
 import { Audit, createGateway } from "./authorization.js";
 export interface Options {
   config: string;
@@ -21,8 +22,9 @@ export async function start(options: Options) {
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }), stderr: "inherit"
     }));
     const { tools } = await upstream.listTools();
+    const catalog=new Catalog();catalog.add(upstream,tools);
     const audit = new Audit();
-    const handle = serveStdio(() => createGateway(policy, options.principal, upstream, tools, audit));
+    const handle = serveStdio(() => createGateway(policy, options.principal, catalog, audit));
     let closing: Promise<void> | undefined;
     return { close: () => closing ??= (async () => { try { await handle.close(); } finally { await upstream.close(); } })() };
   } catch (error) { await upstream.close().catch(() => undefined); throw error; }

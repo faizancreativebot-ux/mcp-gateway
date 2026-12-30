@@ -6,16 +6,20 @@ import { pipeline } from "node:stream/promises";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { loadPolicy } from "./policy.js";
-import { loadKeys, authenticate, adminAuthorized } from "./identity.js";
+import { decide } from "./policy.js";
+import { Catalog } from "./catalog.js";
+import { Control } from "./control.js";
+import { Journal } from "./journal.js";
+import { authenticate, adminAuthorized } from "./identity.js";
 import { Approvals } from "./approvals.js";
 import { Audit, createGateway } from "./authorization.js";
 import { dashboard } from "./dashboard.js";
 
+export type UpstreamConfig={url:string;tokenEnv?:string}|{command:string;args:string[]};
 export interface ServiceConfig {
-  policy: string; audience: string; identities: Record<string,string>;
-  upstream: { url: string; tokenEnv?: string } | { command: string; args: string[] };
-  port?: number;
+  policy:string;audience:string;identities:Record<string,string>;
+  upstream?:UpstreamConfig;upstreams?:Record<string,UpstreamConfig>;
+  port?:number;stateFile?:string;auditFile?:string;
 }
 const MAX = 1024 * 1024;
 async function body(req: IncomingMessage) {
@@ -34,34 +38,38 @@ const send = (res: ServerResponse, code: number, value: unknown) => {
 const assets = dashboard();
 export async function startService(config: ServiceConfig, secret: string, allowLoopbackUpstream = false) {
   if (!/^[A-Za-z0-9_-]{43,}$/.test(secret)) throw new Error("Set MCP_GATEWAY_ADMIN_TOKEN to at least 32 random bytes in base64url");
-  if (typeof config.audience !== "string" || !config.audience || !config.identities || !config.upstream) throw new Error("Invalid configuration");
-  const policy = await loadPolicy(config.policy);
-  const keys = loadKeys(config.identities);
-  for (const principal of keys.keys()) if (!policy.principals.has(principal)) throw new Error("Identity has no policy");
-  const upstream = new Client({ name:"mcp-gateway-upstream", version:"0.2.0" });
-  const approvals = new Approvals(), audit = new Audit();
-  let handler: ReturnType<typeof createMcpHandler> | undefined;
-  try {
-    if ("url" in config.upstream) {
-      const u = new URL(config.upstream.url);
-      if ((u.protocol !== "https:" && !(allowLoopbackUpstream && u.protocol === "http:" && u.hostname === "127.0.0.1")) || u.username || u.password || u.hash || u.search) throw new Error("Upstream must be a configured HTTPS endpoint without credentials, query or fragment");
-      const token = config.upstream.tokenEnv ? process.env[config.upstream.tokenEnv] : undefined;
-      if (config.upstream.tokenEnv && !token) throw new Error("Upstream token environment variable is unset");
-      await upstream.connect(new StreamableHTTPClientTransport(u, {
-        requestInit: { redirect: "error", ...(token ? { headers: { Authorization: "Bearer " + token } } : {}) },
-        reconnectionOptions: { initialReconnectionDelay: 1000, maxReconnectionDelay: 1000, reconnectionDelayGrowFactor: 1, maxRetries: 0 }
-      }));
-    } else {
-      if (!config.upstream.command || !Array.isArray(config.upstream.args) || !config.upstream.args.every(x => typeof x === "string")) throw new Error("Invalid upstream command");
-      await upstream.connect(new StdioClientTransport({ command: config.upstream.command, args: config.upstream.args, stderr:"inherit" }));
+  if(typeof config.audience!=="string"||!config.audience||!config.identities||!!config.upstream===!!config.upstreams)throw Error("Configure exactly one upstream or a map of upstreams");
+  const initialPolicy=JSON.parse(await readFile(config.policy,"utf8")) as unknown;
+  const control=await Control.open(config.audience,initialPolicy,config.identities,config.stateFile);
+  const clients:Client[]=[],catalog=new Catalog(),approvals=new Approvals();
+  let audit:Audit|undefined;
+  let handler:ReturnType<typeof createMcpHandler>|undefined;
+  try{
+    audit=new Audit(config.auditFile?new Journal(config.auditFile,process.env.MCP_GATEWAY_AUDIT_KEY??""):undefined);
+    const activeAudit=audit;
+    const entries=config.upstream?[[undefined,config.upstream] as const]:Object.entries(config.upstreams!);
+    if(!entries.length||entries.length>16)throw Error("Configure 1 to 16 upstreams");
+    for(const [namespace,up] of entries){
+      const client=new Client({name:"mcp-gateway-upstream",version:"0.3.0"});clients.push(client);
+      if("url" in up){
+        const u=new URL(up.url);
+        if((u.protocol!=="https:"&&!(allowLoopbackUpstream&&u.protocol==="http:"&&u.hostname==="127.0.0.1"))||u.username||u.password||u.hash||u.search)throw Error("Upstream must be a configured HTTPS endpoint");
+        const token=up.tokenEnv?process.env[up.tokenEnv]:undefined;
+        if(up.tokenEnv&&!token)throw Error("Upstream token environment variable is unset");
+        await client.connect(new StreamableHTTPClientTransport(u,{requestInit:{redirect:"error",...(token?{headers:{Authorization:"Bearer "+token}}:{})},reconnectionOptions:{initialReconnectionDelay:1000,maxReconnectionDelay:1000,reconnectionDelayGrowFactor:1,maxRetries:0}}));
+      }else{
+        if(!up.command||!Array.isArray(up.args)||!up.args.every(x=>typeof x==="string"))throw Error("Invalid upstream command");
+        await client.connect(new StdioClientTransport({command:up.command,args:up.args,stderr:"inherit"}));
+      }
+      catalog.add(client,(await client.listTools()).tools,namespace);
     }
-    const { tools } = await upstream.listTools();
-    if (new Set(tools.map(x=>x.name)).size !== tools.length) throw new Error("Duplicate upstream tools");
-    handler = createMcpHandler(({requestInfo}) => {
-      const identity = authenticate(requestInfo?.headers.get("authorization"), keys, config.audience);
-      if (!identity) throw new Error("Unauthorized");
-      return createGateway(policy, identity.sub, upstream, tools, audit, approvals, identity.exp * 1000, requestInfo?.signal);
-    }, { responseMode:"json", maxRequestBodySize:MAX });
+    handler=createMcpHandler(({requestInfo})=>{
+      const state=control.snapshot();
+      const identity=authenticate(requestInfo?.headers.get("authorization"),state.keys,config.audience);
+      if(!identity)throw Error("Unauthorized");
+      const signal=requestInfo?.signal?AbortSignal.any([requestInfo.signal,state.controller.signal]):state.controller.signal;
+      return createGateway(state.policy,identity.sub,catalog,activeAudit,approvals,identity.exp*1000,signal);
+    },{responseMode:"json",maxRequestBodySize:MAX});
     const mcp = handler;
     let actualPort = config.port ?? 8787;
     if (!Number.isInteger(actualPort) || actualPort < 0 || actualPort > 65535) throw new Error("Invalid port");
@@ -84,12 +92,32 @@ export async function startService(config: ServiceConfig, secret: string, allowL
           const [type,data] = path === "/" ? ["text/html",assets.html] : path === "/dashboard.css" ? ["text/css",assets.css] : ["text/javascript",assets.js];
           res.writeHead(200,{"Content-Type":type+"; charset=utf-8"});res.end(data);return;
         }
-        if (path === "/admin/state" || path === "/admin/decision") {
+        if (path === "/admin/state" || path === "/admin/decision" || path === "/admin/control" || path === "/admin/preview" || path === "/admin/simulate") {
           if (!adminAuthorized(req.headers.authorization,secret)) return send(res,401,{error:"unauthorized"});
           if (path === "/admin/state" && req.method === "GET") return send(res,200,{
-            pending:approvals.list(),audit:audit.list(),
-            policy:[...policy.principals].map(([principal,rules])=>({principal,tools:[...rules].map(([tool,rule])=>({tool,effect:rule.effect,argumentConstraints:!!rule.validate}))}))
+            pending:approvals.list(),audit:activeAudit.list(),journal:activeAudit.status(),catalog:catalog.status(),revision:control.snapshot().raw.revision,editable:control.view().editable,
+            policy:[...control.snapshot().policy.principals].map(([principal,rules])=>({principal,tools:[...rules].map(([tool,rule])=>({tool,effect:rule.effect,argumentConstraints:!!rule.validate}))}))
           });
+          if(path==="/admin/control"&&req.method==="GET")return send(res,200,control.view());
+          if((path==="/admin/control"||path==="/admin/preview"||path==="/admin/simulate")&&req.method==="POST"){
+            if(req.headers["content-type"]?.split(";")[0]!=="application/json")return send(res,415,{error:"json_required"});
+            const data=JSON.parse((await body(req)).toString("utf8")) as Record<string,unknown>|null;
+            if(!data||typeof data!=="object"||Array.isArray(data))return send(res,400,{error:"invalid_request"});
+            if(path==="/admin/simulate"){
+              if(typeof data.principal!=="string"||typeof data.tool!=="string")return send(res,400,{error:"invalid_simulation"});
+              const state=control.snapshot();
+              const result=!state.keys.has(data.principal)?{allowed:false,reason:"identity_not_registered"}:!catalog.has(data.tool)?{allowed:false,reason:"tool_not_available_upstream"}:await decide(state.policy,data.principal,data.tool,data.arguments??{});
+              return send(res,200,{...result,revision:state.raw.revision,simulation:true});
+            }
+            if(!data.identities||typeof data.identities!=="object"||Array.isArray(data.identities))return send(res,400,{error:"invalid_identities"});
+            try{
+              const identities=data.identities as Record<string,string>;
+              if(path==="/admin/preview")return send(res,200,await control.preview(data.policy,identities));
+              if(data.confirm!==true||typeof data.revision!=="number")return send(res,400,{error:"confirmation_required"});
+              const updated=await control.commit(data.revision,data.policy,identities,rev=>activeAudit.write("administrator","policy_identity","result","change_intent_revision_"+rev,"control_change"));
+              return send(res,200,updated);
+            }catch{return send(res,409,{error:"control_update_rejected"})}
+          }
           if (path === "/admin/decision" && req.method === "POST") {
             if (req.headers["content-type"]?.split(";")[0] !== "application/json") return send(res,415,{error:"json_required"});
             const data = JSON.parse((await body(req)).toString("utf8")) as {id?:unknown;allow?:unknown}|null;
@@ -100,7 +128,7 @@ export async function startService(config: ServiceConfig, secret: string, allowL
           return send(res,405,{error:"method_not_allowed"});
         }
         if (path !== "/mcp") return send(res,404,{error:"not_found"});
-        if (!authenticate(req.headers.authorization,keys,config.audience)) { res.setHeader("WWW-Authenticate","Bearer");return send(res,401,{error:"unauthorized"}); }
+        if (!authenticate(req.headers.authorization,control.snapshot().keys,config.audience)) { res.setHeader("WWW-Authenticate","Bearer");return send(res,401,{error:"unauthorized"}); }
         if (req.method !== "POST") { res.setHeader("Allow","POST");return send(res,405,{error:"method_not_allowed"}); }
         if (req.headers["content-type"]?.split(";")[0] !== "application/json") return send(res,415,{error:"json_required"});
         const bytes = await body(req);
@@ -121,8 +149,8 @@ export async function startService(config: ServiceConfig, secret: string, allowL
     await new Promise<void>((resolve,reject)=>{server.once("error",reject);server.listen(actualPort,"127.0.0.1",()=>{server.removeListener("error",reject);resolve()})});
     const addr=server.address(); if (!addr || typeof addr==="string") throw new Error("No server address");
     actualPort=addr.port;
-    return { url:"http://127.0.0.1:"+actualPort, close:async()=>{approvals.close();server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));try{await mcp.close()}finally{await upstream.close()}} };
-  } catch(error){approvals.close();await handler?.close().catch(()=>undefined);await upstream.close().catch(()=>undefined);throw error}
+    return { url:"http://127.0.0.1:"+actualPort, close:async()=>{approvals.close();server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));try{await mcp.close()}finally{await Promise.allSettled(clients.map(c=>c.close()));try{activeAudit.close()}finally{control.close()}}} };
+  } catch(error){approvals.close();await handler?.close().catch(()=>undefined);await Promise.allSettled(clients.map(c=>c.close()));try{audit?.close()}finally{control.close()}throw error}
 }
 
 export async function readServiceConfig(path:string):Promise<ServiceConfig>{

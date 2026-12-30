@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp,writeFile,readFile,rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { generateKeyPairSync,randomBytes } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { Client,StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { startService } from "../src/service.js";
+import { issueToken } from "../src/identity.js";
+const fixture=fileURLToPath(new URL("./fixtures/recording-upstream.js",import.meta.url));
+test("HTTP operator controls isolate upstreams, cancel pending requests and persist revoked keys",{timeout:60000},async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"operator-")),policyFile=join(dir,"policy.json"),stateFile=join(dir,"state.json"),auditFile=join(dir,"audit.jsonl"),firstLog=join(dir,"first.log"),secondLog=join(dir,"second.log");
+ const pair=generateKeyPairSync("ed25519"),pub=pair.publicKey.export({type:"spki",format:"pem"}).toString(),priv=pair.privateKey.export({type:"pkcs8",format:"pem"}).toString(),secret=randomBytes(32).toString("base64url");
+ const policy={version:1,principals:{alice:{tools:{first__read_file:"allow",second__read_file:"deny",first__write_file:"review"}}}};
+ const old=process.env.MCP_GATEWAY_AUDIT_KEY;process.env.MCP_GATEWAY_AUDIT_KEY=randomBytes(32).toString("base64url");
+ let service:Awaited<ReturnType<typeof startService>>|undefined,client:Client|undefined;
+ try{
+  await writeFile(policyFile,JSON.stringify(policy));
+  const config={policy:policyFile,audience:"operator",identities:{alice:pub},upstreams:{first:{command:process.execPath,args:[fixture,firstLog]},second:{command:process.execPath,args:[fixture,secondLog]}},stateFile,auditFile,port:0};
+  service=await startService(config,secret);
+  const url=service.url,agentToken=issueToken(priv,"alice","operator"),headers={Authorization:"Bearer "+secret,"Content-Type":"application/json"};
+  const post=(path:string,data:unknown)=>fetch(url+path,{method:"POST",headers,body:JSON.stringify(data)});
+  const state=async()=>await (await fetch(url+"/admin/state",{headers})).json() as {pending:{id:string}[];revision:number};
+  assert.equal((await fetch(url+"/admin/control",{headers:{Authorization:"Bearer "+agentToken}})).status,401);
+  const sim=await post("/admin/simulate",{principal:"alice",tool:"first__read_file",arguments:{path:"/test"}});assert.equal((await sim.json() as {allowed:boolean}).allowed,true);
+  await assert.rejects(()=>readFile(firstLog));
+  const preview=await post("/admin/preview",{policy,identities:{}});assert.equal(preview.status,200);
+  assert.equal((await state()).revision,1);
+  client=new Client({name:"operator-test",version:"1"});await client.connect(new StreamableHTTPClientTransport(new URL(url+"/mcp"),{requestInit:{headers:{Authorization:"Bearer "+agentToken}}}));
+  assert.deepEqual((await client.listTools()).tools.map(t=>t.name).sort(),["first__read_file","first__write_file"]);
+  assert.notEqual((await client.callTool({name:"first__read_file",arguments:{path:"/fixture"}})).isError,true);
+  assert.equal((await client.callTool({name:"second__read_file",arguments:{path:"/fixture"}})).isError,true);
+  const pending=client.callTool({name:"first__write_file",arguments:{path:"/fixture",content:"cancel"}}).catch(()=>({isError:true}));
+  let id="";
+  for(let i=0;i<100;i++){id=(await state()).pending[0]?.id??"";if(id)break;await delay(50)}
+  assert.ok(id);
+  assert.equal((await post("/admin/control",{revision:0,policy,identities:{},confirm:true})).status,409);
+  assert.equal((await post("/admin/control",{revision:1,policy,identities:{},confirm:true})).status,200);
+  assert.equal((await pending).isError,true);
+  assert.equal((await post("/admin/decision",{id,allow:true})).status,409);
+  const auth=()=>fetch(service!.url+"/mcp",{method:"POST",headers:{Authorization:"Bearer "+agentToken,"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})});
+  assert.equal((await auth()).status,401);
+  assert.equal((await readFile(firstLog,"utf8")).trim().split("\n").length,1);
+  await assert.rejects(()=>readFile(secondLog));
+  await client.close();client=undefined;await service.close();service=undefined;
+  service=await startService(config,secret);assert.equal((await auth()).status,401);
+  assert.ok((await readFile(auditFile,"utf8")).includes("change_intent_revision_2"));
+ }finally{await client?.close().catch(()=>undefined);await service?.close().catch(()=>undefined);if(old===undefined)delete process.env.MCP_GATEWAY_AUDIT_KEY;else process.env.MCP_GATEWAY_AUDIT_KEY=old;await rm(dir,{recursive:true,force:true})}
+});

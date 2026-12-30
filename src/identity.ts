@@ -8,7 +8,7 @@ const decode = (x: string): unknown => {
   if (!/^[A-Za-z0-9_-]+$/.test(x) || Buffer.from(x, "base64url").toString("base64url") !== x) throw new Error("invalid encoding");
   return JSON.parse(Buffer.from(x, "base64url").toString("utf8"));
 };
-export function loadKeys(input: Record<string, string>): Map<string, KeyObject> {
+export function loadKeys(input: Record<string, string>, allowEmpty = false): Map<string, KeyObject> {
   const keys = new Map<string, KeyObject>();
   for (const [principal, pem] of Object.entries(input)) {
     if (!principal || typeof pem !== "string" || !pem.includes("BEGIN PUBLIC KEY")) throw new Error("Expected Ed25519 public key PEM");
@@ -16,7 +16,7 @@ export function loadKeys(input: Record<string, string>): Map<string, KeyObject> 
     if (key.asymmetricKeyType !== "ed25519") throw new Error("Expected Ed25519 public key");
     keys.set(principal, key);
   }
-  if (!keys.size) throw new Error("At least one identity is required");
+  if (!keys.size && !allowEmpty) throw new Error("At least one identity is required");
   return keys;
 }
 export function issueToken(privatePem: string, principal: string, audience: string, ttl = 300, now = Math.floor(Date.now()/1000)) {

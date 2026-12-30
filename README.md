@@ -4,9 +4,11 @@ Give AI agents access. Not authority.
 
 MCP Permission Gateway is a self hosted, deterministic tool authorization layer for the Model Context Protocol. It filters tool discovery, validates arguments, and permits, rejects, or holds individual tool calls for human review. It does not require an LLM or paid cloud service.
 
-**Status: developer preview (v0.2.2). Not a production security boundary.**
+**Status: developer preview (v0.3.0). Not a production security boundary.**
 
 ## Start here
+
+- [Setup wizard and operator control](docs/onboarding.md): fast local demo and advanced configuration.
 
 - [Complete user guide](docs/user-guide.md): installation, first safe demo, policy, identity, dashboard, remote deployment and troubleshooting.
 - [Remote control plane](docs/remote-control-plane.md): HTTP mode and security constraints.
@@ -38,7 +40,7 @@ The user guide walks through a synthetic MCP server and local dashboard without 
 | Human approval | Review fails closed | Yes |
 | Dashboard | No | Local only |
 
-One upstream MCP server per deployment. The upstream catalog and policy are read at startup. Restart to change them. Remote access requires a properly configured TLS reverse proxy exposing only the MCP endpoint. The gateway cannot prevent direct upstream access or substitute for OS permissions or sandboxing.
+HTTP mode supports up to 16 namespaced upstreams. Stdio supports one upstream. The upstream catalog and policy are read at startup. Restart to change them. Remote access requires a properly configured TLS reverse proxy exposing only the MCP endpoint. The gateway cannot prevent direct upstream access or substitute for OS permissions or sandboxing.
 
 ## License
 
