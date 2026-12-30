@@ -1,3 +1,4 @@
+import { version } from "./version.js";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -54,7 +55,7 @@ export async function startService(config: ServiceConfig, secret: string, allowL
     const entries=config.upstream?[[undefined,config.upstream] as const]:Object.entries(config.upstreams!);
     if(!entries.length||entries.length>16)throw Error("Configure 1 to 16 upstreams");
     for(const [namespace,up] of entries){
-      const client=new Client({name:"mcp-gateway-upstream",version:"0.3.0"});clients.push(client);
+      const client=new Client({name:"mcp-gateway-upstream",version});clients.push(client);
       if("url" in up){
         const u=new URL(up.url);
         if((u.protocol!=="https:"&&!(allowLoopbackUpstream&&u.protocol==="http:"&&u.hostname==="127.0.0.1"))||u.username||u.password||u.hash||u.search)throw Error("Upstream must be a configured HTTPS endpoint");

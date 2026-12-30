@@ -1,12 +1,15 @@
 # Compatibility matrix
 
-Only the actual SDK transports exercised in CI are verified. Configuration examples for other clients are not interoperability certification.
+CI covers the bundled SDK transports. The additional Windows host observations below describe the tested versions and workflows.
 
 | Client | Transport | Status |
 | --- | --- | --- |
 | Bundled TypeScript MCP SDK 2.6.0 | stdio | Automated integration |
 | Bundled TypeScript MCP SDK 2.6.0 | Streamable HTTP | Automated integration |
 | Installed demo client | Streamable HTTP | Automated smoke test |
+| Codex CLI 0.180.0-alpha.5.1, Windows x64 | stdio and Streamable HTTP | Local app-server discovery and execution. Signed HTTP allow/deny verified without a model turn. |
+| MCP Inspector 2.21.0, Windows x64, Node.js 24.22.1 | stdio and Streamable HTTP | Local CLI discovery, HTTP reconnect, allowed execution, denial, invalid arguments, and HTTP operator approval verified. |
+| MCP Inspector 2.13.0, Windows x64, Node.js 24.14.1 | stdio and Streamable HTTP | HTTP discovery returned the expected tools, but the CLI exited abnormally during shutdown. Other tested calls passed. |
 | Claude Desktop / Claude Code | stdio | Not yet tested |
 | VS Code / GitHub Copilot | stdio or HTTP | Not yet tested |
 | Cursor | stdio or HTTP | Not yet tested |

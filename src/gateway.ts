@@ -1,3 +1,4 @@
+import { version } from "./version.js";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -15,7 +16,7 @@ export interface Options {
 export async function start(options: Options) {
   const policy = await loadPolicy(options.config);
   if (!policy.principals.has(options.principal)) throw new Error("Principal is not configured");
-  const upstream = new Client({ name: "mcp-permission-gateway-upstream", version: "0.2.0" });
+  const upstream = new Client({ name: "mcp-permission-gateway-upstream", version });
   try {
     await upstream.connect(new StdioClientTransport({
       command: options.command, args: options.args, env: options.env ?? {},
