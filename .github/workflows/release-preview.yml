@@ -1,0 +1,66 @@
+name: Release preview
+
+on:
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-preview
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - name: Pack and smoke test
+        run: |
+          npm pack --ignore-scripts
+          npm install --prefix "$RUNNER_TEMP/gateway-test" --ignore-scripts --no-audit --no-fund ./*.tgz
+          "$RUNNER_TEMP/gateway-test/node_modules/.bin/mcp-permission-gateway" --help
+          sha256sum ./*.tgz > SHA256SUMS.txt
+      - name: Build and smoke test Docker
+        run: |
+          docker build -t mcp-gateway-preview .
+          docker run --rm mcp-gateway-preview --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-package
+          path: |
+            *.tgz
+            SHA256SUMS.txt
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview-package
+          path: release-assets
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version="$(node -p 'require("./package.json").version')"
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."
+            exit 0
+          fi
+          gh release create "$tag" release-assets/*.tgz release-assets/SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "MCP Permission Gateway $tag (Developer preview)" --notes-file CHANGELOG.md

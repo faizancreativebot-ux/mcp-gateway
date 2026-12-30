@@ -23,3 +23,17 @@ jobs:
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npm pack --ignore-scripts
+      - run: npm install --prefix "$RUNNER_TEMP/gateway-test" --ignore-scripts --no-audit --no-fund ./*.tgz
+      - run: '"$RUNNER_TEMP/gateway-test/node_modules/.bin/mcp-permission-gateway" --help'
+      - run: docker build -t mcp-gateway-preview .
+      - run: docker run --rm mcp-gateway-preview --help

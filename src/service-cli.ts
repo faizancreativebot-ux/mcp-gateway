@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { startService, readServiceConfig } from "./service.js";
 async function main(){
   const path=process.argv[2];
