@@ -18,18 +18,19 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
       - run: bash scripts/secret-scan.sh
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
+      - run: node scripts/http-load.mjs
       - run: npm audit --audit-level=high
       - name: Generate SBOM
         run: npm sbom --omit=dev --sbom-format=cyclonedx > SBOM.cdx.json
@@ -44,19 +45,28 @@ jobs:
         run: |
           docker build -t mcp-gateway-preview .
           node scripts/docker-smoke.mjs mcp-gateway-preview
-      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a
+          docker save mcp-gateway-preview | gzip -n > gateway-image.tar.gz
+          sha256sum gateway-image.tar.gz > IMAGE-SHA256.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: '*.tgz'
-      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: 'SBOM.cdx.json'
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: preview-package
           path: |
             *.tgz
             SHA256SUMS.txt
             SBOM.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-container
+          path: |
+            gateway-image.tar.gz
+            IMAGE-SHA256.txt
+          retention-days: 2
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -64,10 +74,10 @@ jobs:
       contents: write
       attestations: read
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: preview-package
           path: release-assets
@@ -86,3 +96,61 @@ jobs:
             exit 0
           fi
           gh release create "$tag" release-assets/*.tgz release-assets/SHA256SUMS.txt release-assets/SBOM.cdx.json --target "$GITHUB_SHA" --prerelease --title "MCP Permission Gateway $tag (Developer preview)" --notes-file CHANGELOG.md
+  container:
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: verified-container
+      - name: Publish tested image
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c IMAGE-SHA256.txt
+          gzip -dc gateway-image.tar.gz | docker load
+          version="$(node -p 'require("./package.json").version')"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          ref="$image:$version"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$ref" >/dev/null 2>&1; then
+            echo "Version already exists; refusing to overwrite" >&2
+            exit 1
+          fi
+          docker tag mcp-gateway-preview "$ref"
+          docker push "$ref"
+          digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" | grep -F "$image@" | head -n 1 | cut -d@ -f2)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          printf 'Published %s@%s\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+      - name: Check anonymous image access
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          docker logout ghcr.io
+          docker image rm "$IMAGE" || true
+          if docker pull "$IMAGE"; then
+            docker run --rm "$IMAGE" --help
+            echo "Anonymous pull succeeded" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Image published; package visibility must be made public in package settings before anonymous access."
+            echo "Anonymous pull not verified. Review package visibility." >> "$GITHUB_STEP_SUMMARY"
+          fi

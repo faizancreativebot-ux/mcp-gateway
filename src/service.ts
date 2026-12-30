@@ -45,7 +45,11 @@ export async function startService(config: ServiceConfig, secret: string, allowL
   let audit:Audit|undefined;
   let handler:ReturnType<typeof createMcpHandler>|undefined;
   try{
-    audit=new Audit(config.auditFile?new Journal(config.auditFile,process.env.MCP_GATEWAY_AUDIT_KEY??""):undefined);
+    const checkpointEnv=process.env.MCP_GATEWAY_AUDIT_CHECKPOINT;
+    if(checkpointEnv&&!config.auditFile)throw Error("Checkpoint requires auditFile");
+    const checkpoint=checkpointEnv?JSON.parse(checkpointEnv) as {records:number;head:string}:undefined;
+    if(checkpointEnv&&(!checkpoint||typeof checkpoint!=="object"||Array.isArray(checkpoint)))throw Error("Invalid external checkpoint");
+    audit=new Audit(config.auditFile?new Journal(config.auditFile,process.env.MCP_GATEWAY_AUDIT_KEY??"",checkpoint):undefined);
     const activeAudit=audit;
     const entries=config.upstream?[[undefined,config.upstream] as const]:Object.entries(config.upstreams!);
     if(!entries.length||entries.length>16)throw Error("Configure 1 to 16 upstreams");

@@ -1,6 +1,6 @@
 {
   "name": "mcp-permission-gateway",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,7 +15,8 @@
     "pack": "npm run build && npm pack --ignore-scripts",
     "audit": "npm audit --audit-level=high",
     "sbom": "npm sbom --omit=dev --sbom-format=cyclonedx",
-    "benchmark": "npm run build && node scripts/benchmark.mjs"
+    "benchmark": "npm run build && node scripts/benchmark.mjs",
+    "benchmark:http": "npm run build && node scripts/http-load.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.6.0",

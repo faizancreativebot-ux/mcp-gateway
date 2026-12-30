@@ -4,7 +4,7 @@ Give AI agents access. Not authority.
 
 MCP Permission Gateway is a self hosted, deterministic tool authorization layer for the Model Context Protocol. It filters tool discovery, validates arguments, and permits, rejects, or holds individual tool calls for human review. It does not require an LLM or paid cloud service.
 
-**Status: developer preview (v0.3.0). Not a production security boundary.**
+**Status: developer preview (v0.3.1). Not a production security boundary.**
 
 ## Start here
 
@@ -15,7 +15,13 @@ MCP Permission Gateway is a self hosted, deterministic tool authorization layer 
 - [Architecture](docs/architecture.md) and [threat model](docs/threat-model.md).
 - [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md).
 
-## Quick start
+## Install the developer preview
+
+Download the attested npm tarball from the [GitHub releases](https://github.com/faizancreativebot-ux/mcp-gateway/releases) and install with npm install -g PATH_TO_TGZ --ignore-scripts. Run mcp-gateway-init gateway-demo, then follow the [local demo instructions](docs/onboarding.md). No npm registry account is needed to install the tarball.
+
+See [compatibility](docs/compatibility.md), [audit checkpoints](docs/audit-checkpoints.md) and [distribution](docs/distribution.md).
+
+## Build from source
 
 Install Git and Node.js 22 or 24, then run:
 
@@ -27,7 +33,7 @@ npm run build
 npm test
 ```
 
-The user guide walks through a synthetic MCP server and local dashboard without touching real files or external services. See the [distribution guide](docs/distribution.md) for the npm tarball and local Docker build. No public npm or Docker registry publication is assumed.
+The user guide walks through a synthetic MCP server and local dashboard without touching real files or external services. See the [distribution guide](docs/distribution.md) for the npm tarball and local Docker build. npm registry publication remains pending. The container release workflow includes GHCR distribution; confirm anonymous access before relying on it.
 
 ## Modes
 
@@ -40,7 +46,7 @@ The user guide walks through a synthetic MCP server and local dashboard without 
 | Human approval | Review fails closed | Yes |
 | Dashboard | No | Local only |
 
-HTTP mode supports up to 16 namespaced upstreams. Stdio supports one upstream. The upstream catalog and policy are read at startup. Restart to change them. Remote access requires a properly configured TLS reverse proxy exposing only the MCP endpoint. The gateway cannot prevent direct upstream access or substitute for OS permissions or sandboxing.
+HTTP mode supports up to 16 namespaced upstreams. Stdio supports one upstream. The catalog is captured at startup and checked before dispatch. An optional persistent control state enables revisioned policy and identity edits at runtime. Remote access requires a properly configured TLS reverse proxy exposing only the MCP endpoint. The gateway cannot prevent direct upstream access or substitute for OS permissions or sandboxing.
 
 ## License
 

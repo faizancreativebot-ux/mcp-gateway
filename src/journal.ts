@@ -12,7 +12,9 @@ function validEvent(v:unknown):v is AuditEvent{
 export class Journal {
   private fd:number;private unlock:()=>void;private head=ZERO;private seq=0;private bytes=0;private failure=false;private closed=false;
   private recent:AuditEvent[]=[];private key:Buffer;
-  constructor(path:string,key:string){
+  constructor(path:string,key:string,checkpoint?:{records:number;head:string}){
+    if(checkpoint&&(!Number.isSafeInteger(checkpoint.records)||checkpoint.records<0||!(/^[a-f0-9]{64}$/.test(checkpoint.head))||(checkpoint.records===0&&checkpoint.head!==ZERO)))throw Error("Invalid external checkpoint");
+    let matched=!checkpoint||checkpoint.records===0;
     if(!/^[A-Za-z0-9_-]{43}$/.test(key)||Buffer.from(key,"base64url").length!==32)throw Error("Audit key must encode 32 bytes");
     this.key=Buffer.from(key,"base64url");this.unlock=exclusive(path);
     let fd:number|undefined;
@@ -26,7 +28,9 @@ export class Journal {
         const expected=this.sign(row.seq,row.previous,row.event);
         if(!timingSafeEqual(Buffer.from(row.mac,"hex"),Buffer.from(expected,"hex")))throw Error("Audit integrity check failed");
         this.head=row.mac;this.seq=row.seq;this.remember(row.event);
+        if(checkpoint&&this.seq===checkpoint.records)matched=this.head===checkpoint.head;
       }
+      if(!matched)throw Error("Audit chain does not contain trusted external checkpoint");
     }catch(e){if(fd!==undefined)closeSync(fd);this.unlock();throw e}
   }
   private sign(seq:number,previous:string,event:AuditEvent){return createHmac("sha256",this.key).update(JSON.stringify({seq,previous,event})).digest("hex")}

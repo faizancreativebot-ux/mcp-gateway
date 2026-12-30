@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a reproducible problem using synthetic data only.
+title: "[Bug] "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Gateway version and commit
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, Node version, host and transport
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps and expected versus actual behavior
+      description: Remove tokens, keys, personal data, sensitive tool arguments and logs. Report vulnerabilities privately instead.
+    validations:
+      required: true

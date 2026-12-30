@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 | Distribution and validation preview
+
+- Pin updated GitHub Actions revisions; retain the tested Node 22/24 and TypeScript 5.9 baseline.
+- Publish the tested Linux amd64 image to GHCR and attest its digest; anonymous visibility requires confirmation.
+- Validate packaged onboarding on Windows and exercise concurrent HTTP requests with persistent audit.
+- Verify independently retained audit checkpoints at startup.
+- Add a static project landing page, issue templates and clearer installation documentation.
+- npm registry ownership, actual desktop host interoperability, external security review and distributed operation remain pending.
+
 ## 0.3.0 | Operator control preview
 
 - Revisioned policy and identity state, preview, simulation, and cancellation on policy changes.

@@ -8,6 +8,7 @@ COPY test ./test
 RUN npm test && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+LABEL org.opencontainers.image.source="https://github.com/faizancreativebot-ux/mcp-gateway" org.opencontainers.image.licenses="MIT" org.opencontainers.image.description="MCP Permission Gateway developer preview"
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
