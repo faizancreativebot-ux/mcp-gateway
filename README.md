@@ -4,7 +4,7 @@ Give AI agents access. Not authority.
 
 MCP Permission Gateway is a self hosted, deterministic tool authorization layer for the Model Context Protocol. It filters tool discovery, validates arguments, and permits, rejects, or holds individual tool calls for human review. It does not require an LLM or paid cloud service.
 
-**Status: developer preview (v0.2.0). Not a production security boundary.**
+**Status: developer preview (v0.2.1). Not a production security boundary.**
 
 ## Start here
 
@@ -25,7 +25,7 @@ npm run build
 npm test
 ```
 
-The user guide walks through a synthetic MCP server and local dashboard without touching real files or external services. The npm package and container image are not published. Install from source.
+The user guide walks through a synthetic MCP server and local dashboard without touching real files or external services. See the [distribution guide](docs/distribution.md) for the npm tarball and local Docker build. No public npm or Docker registry publication is assumed.
 
 ## Modes
 

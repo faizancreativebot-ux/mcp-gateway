@@ -1,6 +1,6 @@
 {
   "name": "mcp-permission-gateway",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test dist/test/*.test.js",
     "serve": "node dist/src/service-cli.js",
-    "token": "node dist/src/token-cli.js"
+    "token": "node dist/src/token-cli.js",
+    "pack": "npm run build && npm pack --ignore-scripts"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.6.0",
@@ -21,5 +22,36 @@
     "@types/node": "^24.10.1",
     "typescript": "^5.9.3"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "description": "Deterministic MCP tool authorization with signed identities and human approvals.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/faizancreativebot-ux/mcp-gateway.git"
+  },
+  "homepage": "https://github.com/faizancreativebot-ux/mcp-gateway",
+  "bugs": {
+    "url": "https://github.com/faizancreativebot-ux/mcp-gateway/issues"
+  },
+  "bin": {
+    "mcp-permission-gateway": "dist/src/cli.js",
+    "mcp-gateway-serve": "dist/src/service-cli.js",
+    "mcp-gateway-token": "dist/src/token-cli.js"
+  },
+  "files": [
+    "dist/src",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "docs",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "mcp",
+    "authorization",
+    "security",
+    "gateway"
+  ]
 }
