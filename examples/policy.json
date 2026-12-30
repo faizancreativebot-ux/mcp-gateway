@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "principals": {
+    "desktop-agent": {
+      "tools": {
+        "read_file": {
+          "effect": "allow",
+          "arguments": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/workspace/[^./\\\\][^/\\\\]*$"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "write_file": "deny",
+        "delete_file": "deny"
+      }
+    }
+  }
+}
