@@ -6,6 +6,12 @@ MCP Permission Gateway is a self hosted, deterministic tool authorization layer 
 
 **Status: developer preview (v0.3.1). Not a production security boundary.**
 
+## Dashboard preview
+
+![MCP Gateway dashboard showing the approval queue, policy inventory, policy simulator, identity editor and decision history](docs/assets/dashboard-preview.jpg)
+
+*Actual dashboard captured from the v0.3.1 code with a local synthetic MCP server and demonstration data. No real credentials or customer data are shown. [View full resolution](docs/assets/dashboard-preview.jpg).*
+
 ## Start here
 
 - [Setup wizard and operator control](docs/onboarding.md): fast local demo and advanced configuration.
