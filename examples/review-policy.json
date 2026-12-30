@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "principals": {
+    "researcher": {
+      "tools": {
+        "read_file": "allow",
+        "write_file": {
+          "effect": "review",
+          "arguments": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "content"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "delete_file": "deny"
+      }
+    }
+  }
+}

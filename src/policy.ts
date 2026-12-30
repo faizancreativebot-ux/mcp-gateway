@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 
 export interface ToolRule {
-  effect: "allow" | "deny";
+  effect: "allow" | "deny" | "review";
   validate?: (args: unknown) => Promise<boolean>;
 }
 export interface CompiledPolicy {
@@ -12,17 +12,17 @@ const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 async function compileRule(raw: unknown, label: string): Promise<ToolRule> {
-  if (raw === "allow" || raw === "deny") return { effect: raw };
-  if (!record(raw) || (raw.effect !== "allow" && raw.effect !== "deny"))
+  if (raw === "allow" || raw === "deny" || raw === "review") return { effect: raw };
+  if (!record(raw) || (raw.effect !== "allow" && raw.effect !== "deny" && raw.effect !== "review"))
     throw new Error("Invalid policy rule: " + label);
   if (Object.keys(raw).some(k => k !== "effect" && k !== "arguments"))
     throw new Error("Unsupported rule field: " + label);
   if (raw.arguments === undefined) return { effect: raw.effect };
-  if (raw.effect !== "allow" || !record(raw.arguments) || raw.arguments.type !== "object")
+  if (raw.effect === "deny" || !record(raw.arguments) || raw.arguments.type !== "object")
     throw new Error("Invalid argument schema: " + label);
   const validator = fromJsonSchema<unknown>(raw.arguments as never);
   return {
-    effect: "allow",
+    effect: raw.effect,
     validate: async args => {
       try {
         return (await validator["~standard"].validate(args)).issues === undefined;
@@ -70,5 +70,6 @@ export async function decide(policy: CompiledPolicy, principal: string, tool: st
   if (!record(args)) return { allowed: false, reason: "invalid_arguments" };
   if (rule.validate && !(await rule.validate(args)))
     return { allowed: false, reason: "arguments_out_of_scope" };
+  if (rule.effect === "review") return { allowed: false, reason: "approval_required" };
   return { allowed: true, reason: "explicit_allow" };
 }
