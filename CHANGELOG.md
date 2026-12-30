@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2 | Compatibility and container maintenance preview
+
+- Clear dashboard history filters on disconnect and display the installed version in the dashboard and MCP handshake.
+- Forward upstream CLI arguments after the command separator, including help and configuration flags.
+- Remove npm, npx and Yarn from the Docker runtime. Build-stage dependency installation remains available. Run already-installed upstream tools directly in the runtime container.
+- Validate 29 automated tests, packaged CLI behavior, and Docker tool authorization. On Windows, verify selected Codex and MCP Inspector workflows and Edge dashboard behavior.
+- A local, synthetic run completed 12,292 tool calls with no unexpected errors. The workload does not establish production capacity.
+- The candidate image removed 40 bundled npm-package scanner entries. Debian base-image advisories remain. Firefox, additional MCP hosts, long-duration testing, and independent security review remain open.
+
 ## 0.3.1 | Distribution and validation preview
 
 - Pin updated GitHub Actions revisions; retain the tested Node 22/24 and TypeScript 5.9 baseline.
