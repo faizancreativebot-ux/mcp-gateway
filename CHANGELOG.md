@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 | Security and reproducibility preview
+
+- Commit the generated dependency lock and use npm ci.
+- Pin action revisions and the Docker base image digest.
+- Add npm vulnerability gating, CodeQL, Dependabot, SBOM and build provenance.
+- Exercise installed package HTTP authorization and Docker stdio authorization, with Windows CI.
+- Registry publication, independent review, secret scanning configuration and advanced control-plane features remain separate work.
+
 ## 0.2.1 | Developer preview
 
 - Refined dashboard with navigation, approval controls, policy inventory and decision filtering.
