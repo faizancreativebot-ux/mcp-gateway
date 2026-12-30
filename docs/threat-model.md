@@ -1,16 +1,5 @@
 # Threat model
 
-## Goal
-Prevent an MCP client routed through this gateway from invoking tools not explicitly allowed for the configured principal. Optional JSON Schema constraints narrow arguments before forwarding.
+Goal: enforce exact per-principal tool permissions and optional argument schemas before forwarding. The operator controls policy, commands, credentials, certificate pins, and permitted upstream endpoint. For HTTPS ingress, TLS client certificate proof and CA validation plus a pinned fingerprint establish one configured principal. Stdio uses launch identity and is not cryptographically authenticated. The local operator secret gates the separate dashboard; host and origin checks prevent cross-origin access, and requests require a bearer header. Approvals belong to individual waiting requests and deny on expiry, rejection, cancellation, or queue limit. Pending arguments are visible to the operator. Audit records omit arguments and output; they are not tamper evident or durable. 
 
-## In scope
-Exact tool allowlists, implicit default deny, explicit deny rules, argument schema validation, filtering tools/list, blocking direct tools/call requests, and metadata only audit records.
-
-## Trust assumptions
-The machine administrator controls the gateway command, policy file, and upstream process. The configured principal is trusted launch configuration, not an authenticated identity asserted by the downstream MCP client.
-
-## Out of scope
-Authentication of local processes or remote users, OS sandboxing, network egress control, resource and prompt authorization, human approvals, HTTP, multi tenant hosting, multiple upstream servers, prompt injection detection, and dynamic policy reload.
-
-## Limitations
-This gateway is not a sandbox. An allowed tool still runs with the upstream process operating system permissions. It only protects traffic routed through the gateway. A direct connection to the upstream server bypasses these checks. The tool catalog is read at startup and requires restart to refresh.
+The gateway is not an OS sandbox. Approved tools may still have broad privileges; upstream direct access bypasses the gateway. Upstream is trusted to implement the advertised tool. Use separate processes and credentials per principal, and isolate direct upstream access. The catalog is static until restart. TLS and HTTP require interoperability validation before production use. No generic OAuth, multiuser admin, persistent approval store, or prompt injection detection.

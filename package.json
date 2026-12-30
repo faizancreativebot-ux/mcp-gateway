@@ -1,6 +1,6 @@
 {
   "name": "mcp-permission-gateway",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "type": "module",
   "engines": {
@@ -12,8 +12,9 @@
     "test": "npm run build && node --test dist/test/*.test.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "^2.6.0",
-    "@modelcontextprotocol/server": "^2.6.0"
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@modelcontextprotocol/node": "2.1.3"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

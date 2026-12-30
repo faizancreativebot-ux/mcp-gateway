@@ -1,73 +1,16 @@
 # MCP Permission Gateway
 
-A local MCP stdio gateway that applies deterministic tool permissions before forwarding calls to one upstream MCP server.
+Deterministic, default deny tool authorization for MCP. Version 0.2 development preview adds human review, a local approval dashboard, HTTPS remote upstreams, and certificate authenticated HTTPS ingress. The local stdio path remains supported.
 
-**Default deny. Exact tool allowlists. Optional JSON Schema argument constraints. No LLM authorization decisions.**
+## Quick start
 
-## Release 0.1 scope
-
-One downstream stdio client, one upstream stdio server, exact per principal tool rules, default deny, optional JSON Schema argument constraints, filtered tool discovery, blocked direct calls, and metadata only JSON Lines audit events on stderr.
-
-Not included: HTTP, multiple upstreams, remote identity, resources or prompts, human approval, policy hot reload, prompt injection detection, multi tenant hosting, or a dashboard.
-
-The upstream tool catalog is read once at startup. Restart after changing policy or upstream tools.
-
-## Requirements
-
-Node.js 20 or later, npm, and an MCP server supporting stdio.
-
-## Install and test
-
-\`\`\`bash
+```bash
 npm install
-npm run typecheck
+npm run build
 npm test
-\`\`\`
+node dist/src/cli.js --config examples/policy.json --principal desktop-agent -- /path/to/upstream-server
+```
 
-## Run
+Use exact tool names and optional argument schemas. A missing rule denies access. A review rule requires an active operator decision on the exact request. See [v0.2 setup and limitations](docs/v0.2.md), [architecture](docs/architecture.md), and [threat model](docs/threat-model.md).
 
-\`\`\`bash
-node dist/src/cli.js --config ./examples/policy.json --principal desktop-agent -- /path/to/upstream-server arg1 arg2
-\`\`\`
-
-The \`--\` separator is required. The upstream command is launched without a shell. The MCP SDK supplies its documented safe default environment allowlist. Additional environment variables can be passed explicitly with repeated \`--pass-env NAME\` options.
-
-## Policy
-
-See [examples/policy.json](examples/policy.json). Rules match exact tool names. There are no wildcards. Missing rules are denied. An allow rule without an argument schema permits any argument object accepted by the upstream tool. When a schema is supplied, the gateway validates the complete argument object before forwarding.
-
-## Host configuration example
-
-\`\`\`json
-{
-  "mcpServers": {
-    "workspace": {
-      "command": "node",
-      "args": [
-        "/absolute/path/mcp-gateway/dist/src/cli.js",
-        "--config",
-        "/absolute/path/mcp-gateway/examples/policy.json",
-        "--principal",
-        "desktop-agent",
-        "--",
-        "npx",
-        "-y",
-        "@modelcontextprotocol/server-filesystem",
-        "/workspace"
-      ]
-    }
-  }
-}
-\`\`\`
-
-Use absolute paths. Do not also expose the upstream server directly to clients that require these restrictions.
-
-## Trust model and limitations
-
-The principal is selected by administrator controlled launch configuration. It is not cryptographically authenticated by the downstream client. Anyone who can change the host configuration or launch the gateway with another principal may select another permission set.
-
-This is a tool authorization boundary, not an OS sandbox. Allowed tools still run with the upstream process permissions and network access. Use OS permissions, containers, or another sandbox for filesystem and network isolation.
-
-The gateway only protects traffic routed through it. Direct upstream access bypasses these checks.
-
-See [the threat model](docs/threat-model.md) and [architecture](docs/architecture.md).
+Development preview only. Passing traffic through this gateway does not sandbox the upstream or prevent direct upstream access. No license has yet been selected.
