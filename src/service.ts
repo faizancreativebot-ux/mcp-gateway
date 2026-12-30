@@ -60,7 +60,7 @@ export async function startService(config: ServiceConfig, secret: string, allowL
     handler = createMcpHandler(({requestInfo}) => {
       const identity = authenticate(requestInfo?.headers.get("authorization"), keys, config.audience);
       if (!identity) throw new Error("Unauthorized");
-      return createGateway(policy, identity.sub, upstream, tools, audit, approvals, identity.exp * 1000);
+      return createGateway(policy, identity.sub, upstream, tools, audit, approvals, identity.exp * 1000, requestInfo?.signal);
     }, { responseMode:"json", maxRequestBodySize:MAX });
     const mcp = handler;
     let actualPort = config.port ?? 8787;
@@ -94,7 +94,8 @@ export async function startService(config: ServiceConfig, secret: string, allowL
             if (req.headers["content-type"]?.split(";")[0] !== "application/json") return send(res,415,{error:"json_required"});
             const data = JSON.parse((await body(req)).toString("utf8")) as {id?:unknown;allow?:unknown}|null;
             if (!data || typeof data.id !== "string" || typeof data.allow !== "boolean") return send(res,400,{error:"invalid_decision"});
-            return send(res,approvals.decide(data.id,data.allow)?200:409,{ok:!approvals.list().some(x=>x.id===data.id)});
+            const accepted=approvals.decide(data.id,data.allow);
+            return send(res,accepted?200:409,{ok:accepted});
           }
           return send(res,405,{error:"method_not_allowed"});
         }

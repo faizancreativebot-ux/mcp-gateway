@@ -15,7 +15,7 @@ export class Audit {
   }
   list() { return this.rows.map(row => ({ ...row })); }
 }
-export function createGateway(policy: CompiledPolicy, principal: string, upstream: Client, tools: Tool[], audit: Audit, approvals?: Approvals, expiresAt = Infinity) {
+export function createGateway(policy: CompiledPolicy, principal: string, upstream: Client, tools: Tool[], audit: Audit, approvals?: Approvals, expiresAt = Infinity, requestSignal?: AbortSignal) {
   const catalog = new Map(tools.map(tool => [tool.name, tool]));
   if (catalog.size !== tools.length) throw new Error("Duplicate upstream tools");
   const rules = policy.principals.get(principal);
@@ -33,7 +33,7 @@ export function createGateway(policy: CompiledPolicy, principal: string, upstrea
   server.setRequestHandler("tools/call", async (request, ctx) => {
     const name = request.params.name;
     const args = structuredClone(request.params.arguments ?? {});
-    const signal = ctx.mcpReq.signal;
+    const signal = requestSignal ? AbortSignal.any([ctx.mcpReq.signal, requestSignal]) : ctx.mcpReq.signal;
     if (signal.aborted || Date.now() >= expiresAt) return blocked(name, "identity_expired_or_cancelled");
     if (!catalog.has(name)) return blocked(name, "tool_not_available_upstream");
     const decision = await decide(policy, principal, name, args);
