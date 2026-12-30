@@ -13,10 +13,10 @@ The release workflow builds the compiled npm tarball and checks the CLI using a 
 Download the .tgz from the matching GitHub prerelease, or build it locally:
 
 ```sh
-npm install --ignore-scripts --no-audit --no-fund
+npm ci --ignore-scripts --no-audit --no-fund
 npm test
 npm run pack
-npm install -g ./mcp-permission-gateway-0.2.1.tgz --ignore-scripts
+npm install -g ./mcp-permission-gateway-0.2.2.tgz --ignore-scripts
 mcp-permission-gateway --help
 ```
 
@@ -27,8 +27,8 @@ The npm commands mcp-gateway-serve and mcp-gateway-token are also available. Use
 The Dockerfile builds and tests the gateway, then runs it as an unprivileged user. It does not embed credentials or copy your local configuration. Build locally:
 
 ```sh
-docker build -t mcp-permission-gateway:0.2.1 .
-docker run --rm mcp-permission-gateway:0.2.1 --help
+docker build -t mcp-permission-gateway:0.2.2 .
+docker run --rm mcp-permission-gateway:0.2.2 --help
 ```
 
 The default entrypoint is the stdio CLI. Mount the policy read only and use a trusted upstream executable available inside the container. Use an isolated network when practical. Do not mount Docker's socket, your home directory, or broad host credentials into the container. The dashboard service binds to container loopback and is not exposed by port publishing; use the source HTTP installation for the dashboard. Do not use the image as a sandbox or as a replacement for upstream permission isolation.
@@ -39,4 +39,4 @@ The release workflow runs only on trusted main after the changelog changes (or m
 
 ## Security limitations
 
-All the limitations in the threat model remain. The image and package are developer previews. Automated testing is not a third party security assessment. Dependency installation currently resolves transitives at build time; a committed lockfile is still required for reproducibility.
+All the limitations in the threat model remain. The image and package are developer previews. Automated testing is not a third party security assessment. Source and container builds use a committed dependency lock and immutable base image digest. Installing the tarball may still resolve transitive dependencies independently. Release assets include an SBOM and GitHub build provenance; verify with gh attestation verify FILE --repo faizancreativebot-ux/mcp-gateway.

@@ -1,13 +1,10 @@
 name: CI
-
 on:
   push:
     branches: [main, "feature/**"]
   pull_request:
-
 permissions:
   contents: read
-
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,24 +13,44 @@ jobs:
       matrix:
         node-version: [22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: ${{ matrix.node-version }}
-      - run: npm install --ignore-scripts --no-audit --no-fund
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 24
-      - run: npm install --ignore-scripts --no-audit --no-fund
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build
+      - run: npm audit --audit-level=high
       - run: npm pack --ignore-scripts
       - run: npm install --prefix "$RUNNER_TEMP/gateway-test" --ignore-scripts --no-audit --no-fund ./*.tgz
-      - run: '"$RUNNER_TEMP/gateway-test/node_modules/.bin/mcp-permission-gateway" --help'
+      - run: node scripts/package-smoke.mjs "$RUNNER_TEMP/gateway-test/node_modules/mcp-permission-gateway"
       - run: docker build -t mcp-gateway-preview .
       - run: docker run --rm mcp-gateway-preview --help
+      - run: node scripts/docker-smoke.mjs mcp-gateway-preview
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test

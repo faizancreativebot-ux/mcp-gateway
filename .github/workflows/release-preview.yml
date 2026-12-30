@@ -1,66 +1,82 @@
 name: Release preview
-
 on:
   push:
     branches: [main]
     paths: [CHANGELOG.md]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: release-preview
   cancel-in-progress: false
-
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 24
-      - run: npm install --ignore-scripts --no-audit --no-fund
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
-      - name: Pack and smoke test
+      - run: npm audit --audit-level=high
+      - name: Generate SBOM
+        run: npm sbom --omit=dev --sbom-format=cyclonedx > SBOM.cdx.json
+      - name: Pack and test installed package
         run: |
           npm pack --ignore-scripts
           npm install --prefix "$RUNNER_TEMP/gateway-test" --ignore-scripts --no-audit --no-fund ./*.tgz
-          "$RUNNER_TEMP/gateway-test/node_modules/.bin/mcp-permission-gateway" --help
-          sha256sum ./*.tgz > SHA256SUMS.txt
-      - name: Build and smoke test Docker
+          node scripts/package-smoke.mjs "$RUNNER_TEMP/gateway-test/node_modules/mcp-permission-gateway"
+          sha256sum ./*.tgz SBOM.cdx.json > SHA256SUMS.txt
+      - name: Build and test Docker
         run: |
           docker build -t mcp-gateway-preview .
-          docker run --rm mcp-gateway-preview --help
-      - uses: actions/upload-artifact@v4
+          node scripts/docker-smoke.mjs mcp-gateway-preview
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a
+        with:
+          subject-path: '*.tgz'
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a
+        with:
+          subject-path: 'SBOM.cdx.json'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: preview-package
           path: |
             *.tgz
             SHA256SUMS.txt
+            SBOM.cdx.json
   publish:
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: preview-package
           path: release-assets
-      - name: Publish GitHub prerelease
+      - name: Verify assets and publish GitHub prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           version="$(node -p 'require("./package.json").version')"
           tag="v$version"
+          (cd release-assets && sha256sum -c SHA256SUMS.txt)
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release already exists; refusing to replace it."
             exit 0
           fi
-          gh release create "$tag" release-assets/*.tgz release-assets/SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "MCP Permission Gateway $tag (Developer preview)" --notes-file CHANGELOG.md
+          gh release create "$tag" release-assets/*.tgz release-assets/SHA256SUMS.txt release-assets/SBOM.cdx.json --target "$GITHUB_SHA" --prerelease --title "MCP Permission Gateway $tag (Developer preview)" --notes-file CHANGELOG.md
