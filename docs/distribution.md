@@ -31,7 +31,7 @@ docker build -t mcp-permission-gateway:0.3.1 .
 docker run --rm mcp-permission-gateway:0.3.1 --help
 ```
 
-The default entrypoint is the stdio CLI. Mount the policy read only and use a trusted upstream executable available inside the container. Use an isolated network when practical. Do not mount Docker's socket, your home directory, or broad host credentials into the container. The dashboard service binds to container loopback and is not exposed by port publishing; use the source HTTP installation for the dashboard. Do not use the image as a sandbox or as a replacement for upstream permission isolation.
+The default entrypoint is the stdio CLI. The runtime image includes Node.js. Install upstream dependencies during your own image build if needed, then invoke the upstream directly. npm, npx, and Yarn are available only in the gateway build stage. Mount the policy read only and use a trusted upstream executable available inside the container. Use an isolated network when practical. Do not mount Docker's socket, your home directory, or broad host credentials into the container. The dashboard service binds to container loopback and is not exposed by port publishing; use the source HTTP installation for the dashboard. Do not use the image as a sandbox or as a replacement for upstream permission isolation.
 
 ## GitHub prerelease
 

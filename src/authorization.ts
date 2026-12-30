@@ -1,3 +1,4 @@
+import { version } from "./version.js";
 import { Server } from "@modelcontextprotocol/server";
 import type { Catalog } from "./catalog.js";
 import type { Journal } from "./journal.js";
@@ -27,7 +28,7 @@ export function createGateway(policy: CompiledPolicy, principal: string, catalog
     const effect = rules.get(tool.name)?.effect;
     return effect === "allow" || (effect === "review" && approvals !== undefined);
   });
-  const server = new Server({ name: "mcp-permission-gateway", version: "0.2.0" }, { capabilities: { tools: { listChanged: false } } });
+  const server = new Server({ name: "mcp-permission-gateway", version }, { capabilities: { tools: { listChanged: false } } });
   const blocked = (tool: string, reason: string) => {
     audit.write(principal, tool, "deny", reason);
     return { content: [{ type: "text" as const, text: "Blocked: " + reason }], isError: true };

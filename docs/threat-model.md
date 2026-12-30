@@ -1,20 +1,21 @@
 # Threat model
 
-## Goal
-Prevent an MCP client routed through this gateway from invoking tools not explicitly allowed for the configured principal. Optional JSON Schema constraints narrow arguments before forwarding.
+## Scope
 
-## In scope
-Exact tool allowlists, implicit default deny, explicit deny rules, argument schema validation, filtering tools/list, blocking direct tools/call requests, and metadata only audit records.
+The gateway enforces per-principal tool allowlists on traffic routed through it. Rules can explicitly deny tools or narrow arguments with JSON Schema. The gateway filters discovery and checks every dispatch. Audit events contain decision metadata and exclude tool arguments and results.
 
-## Trust assumptions
-The machine administrator controls the gateway command, policy file, and upstream process. The configured principal is trusted launch configuration, not an authenticated identity asserted by the downstream MCP client.
+The machine administrator controls the gateway command, initial policy, keys, state paths and upstream configuration. Run the gateway and upstream with appropriate OS permissions. A client that can reach the upstream directly can bypass the gateway. Tool authorization does not sandbox the upstream or make its behavior trustworthy.
 
-## Out of scope
-Authentication of local processes or remote users, OS sandboxing, network egress control, resource and prompt authorization, human approvals, HTTP, multi tenant hosting, multiple upstream servers, prompt injection detection, and dynamic policy reload.
+## Stdio mode
 
-## Limitations
-This gateway is not a sandbox. An allowed tool still runs with the upstream process operating system permissions. It only protects traffic routed through the gateway. A direct connection to the upstream server bypasses these checks. The tool catalog is read at startup and requires restart to refresh.
+Stdio uses the principal selected at launch. It does not authenticate the downstream operating-system process. Review-only tools are unavailable in this mode. Stdio does not provide HTTP administration, runtime policy changes or a persistent audit journal.
 
-## Experimental HTTP mode
+## HTTP mode
 
-HTTP mode verifies signed, short-lived Ed25519 bearer tokens against administrator-configured per-principal public keys on every MCP request. Human review is bound to the original live request, with timeout, cancellation and single-use decisions. Admin uses an independent random bearer secret. Bind is loopback only; remote access requires TLS reverse proxy for /mcp only. The dashboard and pending arguments are sensitive. Bearer replay until expiry, key revocation by restart, upstream credential sharing, in-memory approvals and logs, and direct upstream bypass remain limitations. The earlier out-of-scope list applies to the original stdio mode; no OS sandbox, OAuth integration or persistent audit store is provided in either mode.
+The service binds to 127.0.0.1 and verifies a short-lived signed Ed25519 bearer token on each MCP request. A separate administrator token gates the dashboard APIs. Expose only /mcp if a TLS reverse proxy is needed. Pending arguments and operator credentials require local filesystem and browser protection.
+
+When stateFile is configured, administrators can change policy and registered public keys without a restart. Changes cancel outstanding authorizations associated with the previous configuration. An operation already dispatched upstream can still execute. Approvals apply once to the original request, remain in memory, and can expire, be denied or be cancelled. A captured agent bearer token is replayable while it remains valid and its signing key is registered.
+
+When auditFile is configured, a keyed journal persists and validates the recorded chain. Protect its key and files separately. Detecting rollback or deletion of the entire journal or its tail requires an external trusted checkpoint. A stale writer lock after an abrupt stop requires operator recovery.
+
+The gateway checks upstream tool metadata before dispatch. A tool can retain the same metadata while its behavior changes. Tool inventory changes require restart. The gateway does not provide operating-system sandboxing, network egress control, OAuth integration, prompt-injection detection, or general authorization for MCP resources and prompts.

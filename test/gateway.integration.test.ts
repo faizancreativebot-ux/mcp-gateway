@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,6 +42,8 @@ test("gateway filters discovery and blocks unauthorized calls", async () => {
   const client = new Client({ name: "gateway-test", version: "1.0.0" });
   try {
     await client.connect(transport);
+    const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+    assert.equal(client.getServerVersion()?.version, version);
     const listed = await client.listTools();
     assert.deepEqual(listed.tools.map(tool => tool.name), ["read_file"]);
     const ok = await client.callTool({ name: "read_file", arguments: { path: "/workspace/report.txt" } });
@@ -56,4 +59,29 @@ test("gateway filters discovery and blocks unauthorized calls", async () => {
   }
   assert.match(stderr, /tool_decision/);
   assert.ok(!stderr.includes("/workspace/report.txt"), "audit must not include arguments");
+});
+
+
+test("stdio gateway forwards help and config flags to its upstream", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mcp-gateway-argv-"));
+  const config = join(dir, "policy.json");
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [cli, "--config", config, "--principal", "agent", "--", process.execPath,
+      upstream, "--help", "--config", "upstream.json"],
+    stderr: "pipe"
+  });
+  const client = new Client({ name: "gateway-argv-test", version: "1" });
+  try {
+    await writeFile(config, JSON.stringify({
+      version: 1,
+      principals: { agent: { tools: { read_file: "allow" } } }
+    }));
+    await client.connect(transport, { timeout: 5000 });
+    assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["read_file"]);
+  } finally {
+    await client.close().catch(() => undefined);
+    await rm(config, { force: true });
+    await rm(dir, { force: true, recursive: true });
+  }
 });
