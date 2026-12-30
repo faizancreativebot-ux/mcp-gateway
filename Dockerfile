@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
@@ -7,7 +7,7 @@ COPY src ./src
 COPY test ./test
 RUN npm test && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 LABEL org.opencontainers.image.source="https://github.com/faizancreativebot-ux/mcp-gateway" org.opencontainers.image.licenses="MIT" org.opencontainers.image.description="MCP Permission Gateway developer preview"
 ENV NODE_ENV=production
 # npm and Yarn are only needed in the build stage.
